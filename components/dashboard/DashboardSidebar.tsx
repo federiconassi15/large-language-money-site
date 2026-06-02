@@ -7,6 +7,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   LineChart,
+  Wallet,
   LogOut,
   MessageSquare,
   Settings,
@@ -18,10 +19,10 @@ import { usePathname } from "next/navigation";
 
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard/balance", label: "Balance", icon: Wallet },
   { href: "/dashboard/trade", label: "Trade", icon: LineChart },
   { href: "/dashboard/advisor", label: "AI Advisor", icon: MessageSquare },
   { href: "/dashboard/academy", label: "Academy", icon: GraduationCap },
-  { href: "/dashboard/profile", label: "Profile", icon: User },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
