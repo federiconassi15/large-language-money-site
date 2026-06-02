@@ -11,10 +11,12 @@ import {
 import { getSettings } from "@/lib/storage";
 import { Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function TradePanel() {
   const { user, updateCurrentUser } = useAuth();
   const settings = getSettings();
+  const router = useRouter();
   const [symbol, setSymbol] = useState("AAPL");
   const [shares, setShares] = useState("1");
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -75,6 +77,11 @@ export function TradePanel() {
       return;
     }
     updateCurrentUser(result.user);
+    // persist last trade for quick AI analysis
+    try {
+      const last = result.user.orders[0];
+      if (last) localStorage.setItem(`llm_last_trade_${result.user.id}`, JSON.stringify(last));
+    } catch {}
     setMsg({
       type: "ok",
       text: `${side === "buy" ? "Bought" : "Sold"} ${numShares} ${sym} @ $${price.toFixed(2)}`,
@@ -191,6 +198,25 @@ export function TradePanel() {
               >
                 {msg.text}
               </p>
+            )}
+            {msg?.type === "ok" && (
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      const last = user.orders[0];
+                      if (last) localStorage.setItem(`llm_analyze_trade_${user.id}`, JSON.stringify(last));
+                      // navigate to AI Advisor
+                      const router = useRouter();
+                      router.push("/dashboard/advisor");
+                    } catch {}
+                  }}
+                  className="rounded-xl bg-llm-blue px-4 py-2 font-semibold text-white hover:bg-blue-600"
+                >
+                  Ask AI to Analyze This Trade
+                </button>
+              </div>
             )}
             <button
               type="button"

@@ -32,16 +32,29 @@ export function AdvisorChat() {
     if (user) setMessages(getChatHistory(user.id));
   }, [user]);
 
+  const [analyzePending, setAnalyzePending] = useState<any | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const raw = localStorage.getItem(`llm_analyze_trade_${user.id}`);
+      if (raw) {
+        setAnalyzePending(JSON.parse(raw));
+      }
+    } catch {}
+  }, [user]);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const send = async () => {
-    if (!user || !input.trim() || loading) return;
+  const send = async (systemNote?: string) => {
+    if (!user || loading) return;
+    if (!systemNote && !input.trim()) return;
     if (!llmKey) {
       alert("No AI API key configured. Set your key in Settings → AI Provider Settings.");
       return;
     }
+
     const freeLimit = user.premium ? 999 : 5;
     const userMsgs = messages.filter((m) => m.role === "user").length;
     if (userMsgs >= freeLimit) {
@@ -49,19 +62,22 @@ export function AdvisorChat() {
       return;
     }
 
-    const userMsg: ChatMessage = {
-      id: `m-${Date.now()}`,
-      role: "user",
-      content: input.trim(),
-      timestamp: new Date().toISOString(),
-    };
-    const next = [...messages, userMsg];
-    setMessages(next);
-    setInput("");
-    setLoading(true);
+    const hasUserInput = input.trim().length > 0;
+    const userMsg: ChatMessage | undefined = hasUserInput
+      ? {
+          id: `m-${Date.now()}`,
+          role: "user",
+          content: input.trim(),
+          timestamp: new Date().toISOString(),
+        }
+      : undefined;
 
+    const next = userMsg ? [...messages, userMsg] : [...messages];
+    if (userMsg) setMessages(next);
+    if (hasUserInput) setInput("");
+
+    setLoading(true);
     try {
-      // Prepare settings to send to API route. Prefer localStorage llm keys for client-side config.
       const clientSettings: {
         aiModel: string;
         groqApiKey?: string | null;
@@ -70,11 +86,15 @@ export function AdvisorChat() {
       if (llmProvider === "openrouter") clientSettings.openRouterApiKey = llmKey;
       else clientSettings.groqApiKey = llmKey;
 
+      const messagesToSend: { role: string; content: string }[] = [];
+      if (systemNote) messagesToSend.push({ role: "system", content: systemNote });
+      messagesToSend.push(...next.map((m) => ({ role: m.role, content: m.content })));
+
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: next.map((m) => ({ role: m.role, content: m.content })),
+          messages: messagesToSend,
           settings: clientSettings,
         }),
       });
@@ -119,6 +139,31 @@ export function AdvisorChat() {
           <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
             No AI API key configured. Go to Dashboard → Settings → AI Provider Settings to add your key for live responses.
           </p>
+        )}
+        {analyzePending && llmKey && (
+          <div className="mt-3 rounded-md border border-llm-blue-pale bg-llm-blue-pale p-3">
+            <p className="text-sm text-llm-blue font-medium">Analyze recent trade</p>
+            <p className="text-sm text-slate-700">{analyzePending.symbol} · {analyzePending.side.toUpperCase()} {analyzePending.shares} @ ${analyzePending.price.toFixed(2)}</p>
+            <div className="mt-2">
+              <button
+                onClick={() => {
+                  try {
+                    // build system note with account balance and recent trades
+                    const recent = (user.orders || []).slice(0, 10).map((o) => `${o.side.toUpperCase()} ${o.shares} ${o.symbol} @ $${o.price.toFixed(2)} on ${new Date(o.timestamp).toLocaleString()}`).join("\n");
+                    const sys = `Account balance: $${user.cash.toFixed(2)}\nRecent trades:\n${recent}\n\nPlease analyze the following trade and explain if it was a good or bad trade and why:\n${analyzePending.side.toUpperCase()} ${analyzePending.shares} ${analyzePending.symbol} @ $${analyzePending.price.toFixed(2)}`;
+                    // send system note with user's input appended
+                    send(sys);
+                    // clear pending key
+                    localStorage.removeItem(`llm_analyze_trade_${user.id}`);
+                    setAnalyzePending(null);
+                  } catch {}
+                }}
+                className="mt-2 rounded-xl bg-llm-blue px-4 py-2 text-white"
+              >
+                Analyze this trade
+              </button>
+            </div>
+          </div>
         )}
       </div>
 
