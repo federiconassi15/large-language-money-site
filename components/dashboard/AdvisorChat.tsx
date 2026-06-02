@@ -62,7 +62,11 @@ export function AdvisorChat() {
 
     try {
       // Prepare settings to send to API route. Prefer localStorage llm keys for client-side config.
-      const clientSettings: any = { aiModel: settings.aiModel };
+      const clientSettings: {
+        aiModel: string;
+        groqApiKey?: string | null;
+        openRouterApiKey?: string | null;
+      } = { aiModel: settings.aiModel };
       if (llmProvider === "openrouter") clientSettings.openRouterApiKey = llmKey;
       else clientSettings.groqApiKey = llmKey;
 
