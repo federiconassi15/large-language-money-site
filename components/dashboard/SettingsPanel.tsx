@@ -35,7 +35,7 @@ export function SettingsPanel() {
       localStorage.setItem("llm_api_key", apiKey);
       setAiMsg("Saved");
       setTimeout(() => setAiMsg(""), 2000);
-    } catch (e) {
+    } catch {
       setAiMsg("Unable to save");
     }
   };
