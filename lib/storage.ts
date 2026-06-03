@@ -6,8 +6,11 @@ import {
   STARTING_CASH,
   STORAGE_KEYS,
 } from "./constants";
+import { generateActivationCode as premiumGenerateActivationCode, redeemActivationCode as premiumRedeemActivationCode, seedPremiumCodes } from "./premium";
 import type {
   ActivationCode,
+  ChatConversation,
+  ChatMessage,
   Session,
   SystemSettings,
   User,
@@ -79,19 +82,7 @@ export function seedDatabase() {
   if (!localStorage.getItem(STORAGE_KEYS.settings)) {
     write(STORAGE_KEYS.settings, DEFAULT_SETTINGS);
   }
-  if (!localStorage.getItem(STORAGE_KEYS.codes)) {
-    const demoCodes: ActivationCode[] = [
-      {
-        code: "LLM-DEMO-PREMIUM",
-        tier: "Demo",
-        amount: 0,
-        used: false,
-        revoked: false,
-        createdAt: new Date().toISOString(),
-      },
-    ];
-    write(STORAGE_KEYS.codes, demoCodes);
-  }
+  seedPremiumCodes();
 }
 
 export function getUsers(): User[] {
@@ -174,6 +165,10 @@ export function getSettings(): SystemSettings {
   return read<SystemSettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS);
 }
 
+export function setSettings(settings: SystemSettings) {
+  write(STORAGE_KEYS.settings, settings);
+}
+
 export function saveSettings(settings: SystemSettings) {
   write(STORAGE_KEYS.settings, settings);
 }
@@ -192,61 +187,84 @@ export function generateActivationCode(
   amount: number,
   prefix: string
 ): ActivationCode {
-  const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
-  const code: ActivationCode = {
-    code: `${prefix}-${suffix}`,
-    tier,
-    amount,
-    used: false,
-    revoked: false,
-    createdAt: new Date().toISOString(),
-  };
-  const codes = getActivationCodes();
-  codes.push(code);
-  saveActivationCodes(codes);
-  return code;
+  return premiumGenerateActivationCode(tier, amount, prefix);
 }
 
 export function redeemActivationCode(
   codeStr: string,
   userId: string
 ): { success: boolean; message: string } {
-  const codes = getActivationCodes();
-  const code = codes.find(
-    (c) => c.code.toUpperCase() === codeStr.trim().toUpperCase()
-  );
-  if (!code) return { success: false, message: "Invalid activation code" };
-  if (code.revoked) return { success: false, message: "This code has been revoked" };
-  if (code.used) return { success: false, message: "This code has already been used" };
-
-  code.used = true;
-  code.usedBy = userId;
-  saveActivationCodes(codes);
-
-  const user = getUserById(userId);
-  if (user) {
-    user.premium = true;
-    updateUser(user);
+  const result = premiumRedeemActivationCode(codeStr, userId);
+  if (result.success) {
+    const user = getUserById(userId);
+    if (user) {
+      user.premium = true;
+      updateUser(user);
+    }
   }
-  return { success: true, message: "Premium activated successfully!" };
+  return result;
 }
 
-export function getChatHistory(userId: string) {
-  const all = read<Record<string, import("./types").ChatMessage[]>>(
-    STORAGE_KEYS.chat,
-    {}
-  );
+export function getUserConversations(userId: string): ChatConversation[] {
+  const all = read<Record<string, ChatConversation[]>>(STORAGE_KEYS.conversations, {});
   return all[userId] ?? [];
 }
 
-export function saveChatHistory(
-  userId: string,
-  messages: import("./types").ChatMessage[]
-) {
-  const all = read<Record<string, import("./types").ChatMessage[]>>(
-    STORAGE_KEYS.chat,
-    {}
-  );
-  all[userId] = messages;
+export function saveUserConversations(userId: string, conversations: ChatConversation[]) {
+  const all = read<Record<string, ChatConversation[]>>(STORAGE_KEYS.conversations, {});
+  all[userId] = conversations;
+  write(STORAGE_KEYS.conversations, all);
+}
+
+export function getChatHistory(userId: string, conversationId: string) {
+  const all = read<Record<string, Record<string, ChatMessage[]>>>(STORAGE_KEYS.chat, {});
+  return all[userId]?.[conversationId] ?? [];
+}
+
+export function saveChatHistory(userId: string, conversationId: string, messages: ChatMessage[]) {
+  const all = read<Record<string, Record<string, ChatMessage[]>>>(STORAGE_KEYS.chat, {});
+  all[userId] = all[userId] ?? {};
+  all[userId][conversationId] = messages;
   write(STORAGE_KEYS.chat, all);
+}
+
+export function deleteConversationHistory(userId: string, conversationId: string) {
+  const all = read<Record<string, Record<string, ChatMessage[]>>>(STORAGE_KEYS.chat, {});
+  if (all[userId] && all[userId][conversationId]) {
+    delete all[userId][conversationId];
+    write(STORAGE_KEYS.chat, all);
+  }
+}
+
+export function createConversation(userId: string, title?: string) {
+  const conversations = getUserConversations(userId);
+  const now = new Date().toISOString();
+  const conv: ChatConversation = {
+    id: `conv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: title || `Conversation ${conversations.length + 1}`,
+    createdAt: now,
+    updatedAt: now,
+    archived: false,
+  };
+  saveUserConversations(userId, [conv, ...conversations]);
+  saveChatHistory(userId, conv.id, []);
+  return conv;
+}
+
+export function updateConversation(userId: string, conversationId: string, updates: Partial<ChatConversation>) {
+  const conversations = getUserConversations(userId);
+  const next = conversations.map((conv) =>
+    conv.id === conversationId ? { ...conv, ...updates, updatedAt: new Date().toISOString() } : conv
+  );
+  saveUserConversations(userId, next);
+  return next;
+}
+
+export function deleteConversation(userId: string, conversationId: string) {
+  const conversations = getUserConversations(userId).filter(
+    (conv) => conv.id !== conversationId
+  );
+  saveUserConversations(userId, conversations);
+  deleteConversationHistory(userId, conversationId);
+  return conversations;
 }

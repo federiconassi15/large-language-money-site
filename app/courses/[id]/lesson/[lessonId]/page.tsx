@@ -1,10 +1,11 @@
 "use client";
 
 import { useAuth } from "@/components/providers/AuthProvider";
-import { getCourse, getProgress, saveProgress } from "@/lib/academy";
+import { QuizCard } from "@/components/academy/QuizCard";
+import { ACADEMY_COURSES } from "@/lib/courses-content";
+import { getCourseProgress, toggleLessonCompletion } from "@/lib/courses-data";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, CheckCircle2, Clock } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useMemo, useState, useEffect } from "react";
 
@@ -14,10 +15,21 @@ export default function LessonPage() {
   const courseId = params.id as string;
   const lessonId = params.lessonId as string;
   const [isCompleted, setIsCompleted] = useState(false);
+  const [quizAnswersCorrect, setQuizAnswersCorrect] = useState(0);
+  const [quizTotal, setQuizTotal] = useState(0);
+  const [showCompletion, setShowCompletion] = useState(false);
 
-  const course = useMemo(() => getCourse(courseId), [courseId]);
-  const lesson = useMemo(() => course?.lessons.find((l) => l.id === lessonId), [course, lessonId]);
-  const progress = useMemo(() => (user ? getProgress(user.id, courseId) : []), [user, courseId]);
+  const course = useMemo(() => {
+    return ACADEMY_COURSES.find((c) => c.id === courseId);
+  }, [courseId]);
+
+  const lesson = useMemo(() => {
+    return course?.lessons.find((l) => l.id === lessonId);
+  }, [course, lessonId]);
+
+  const progress = useMemo(() => {
+    return user ? getCourseProgress(user.id, courseId) : [];
+  }, [user, courseId]);
 
   useEffect(() => {
     setIsCompleted(progress.includes(lessonId));
@@ -25,8 +37,8 @@ export default function LessonPage() {
 
   if (!user || !course || !lesson) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 text-center">
-        <p className="text-slate-600">Loading lesson...</p>
+      <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-blue-50 to-white">
+        <p className="text-gray-600">Loading lesson...</p>
       </div>
     );
   }
@@ -36,134 +48,231 @@ export default function LessonPage() {
   const nextLesson = lessonIndex < course.lessons.length - 1 ? course.lessons[lessonIndex + 1] : null;
 
   const handleComplete = () => {
-    const newProgress = isCompleted ? progress.filter((id) => id !== lessonId) : [...progress, lessonId];
-    saveProgress(user.id, courseId, newProgress);
-    setIsCompleted(!isCompleted);
+    if (user) {
+      toggleLessonCompletion(user.id, courseId, lessonId);
+      setIsCompleted(!isCompleted);
+    }
+  };
+
+  const handleQuizAnswer = (correct: boolean) => {
+    setQuizAnswersCorrect((prev) => prev + (correct ? 1 : 0));
+    setQuizTotal((prev) => prev + 1);
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
-      {/* Header breadcrumb */}
-      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} className="mb-6">
-        <Link href={`/courses/${courseId}`} className="text-sm font-medium text-llm-blue hover:underline">
-          ← Back to {course.title}
-        </Link>
-      </motion.div>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white">
+      {/* Header */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="border-b border-gray-200 bg-white"
+      >
+        <div className="max-w-4xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+          <Link href={`/courses/${courseId}`} className="text-blue-500 hover:text-blue-700 font-medium text-sm mb-4 inline-block">
+            ← Back to {course.title}
+          </Link>
 
-      {/* Lesson header */}
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-        <div className="mb-4 flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <span>Lesson {lessonIndex + 1}</span>
-          <span>•</span>
-          <div className="flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            {lesson.duration}
+          <div className="mt-4">
+            <div className="flex items-center gap-2 mb-2 text-sm text-gray-500">
+              <span>Lesson {lessonIndex + 1}</span>
+              <span>•</span>
+              <span>⏱️ {lesson.duration} min</span>
+            </div>
+            <h1 className="text-4xl font-bold text-gray-900 mb-2">{lesson.title}</h1>
+            <p className="text-lg text-gray-600">{lesson.description}</p>
           </div>
         </div>
-        <h1 className="font-display text-3xl font-bold text-llm-ink">{lesson.title}</h1>
-        <p className="mt-2 text-lg text-slate-600">{lesson.description}</p>
       </motion.div>
 
-      {/* Main content */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="mb-8 rounded-2xl border border-llm-blue-pale bg-white p-8 shadow-sm"
-      >
-        <div className="prose prose-slate max-w-none space-y-4 text-slate-700">
-          {lesson.content.split("\n\n").map((para, i) => (
-            <p key={i} className="leading-relaxed">
-              {para}
-            </p>
-          ))}
-        </div>
-
-        {/* Key Points */}
-        <div className="mt-8 rounded-xl border-l-4 border-llm-blue bg-llm-blue-pale/40 p-4">
-          <h3 className="font-semibold text-llm-ink">Key Takeaways</h3>
-          <ul className="mt-3 space-y-2">
-            {lesson.keyPoints.map((point, i) => (
-              <li key={i} className="text-sm text-slate-700">
-                ✓ {point}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </motion.div>
-
-      {/* Completion action */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="mb-8 rounded-2xl border border-llm-blue-pale bg-llm-blue-pale/30 p-6"
-      >
-        <button
-          onClick={handleComplete}
-          className={`inline-flex items-center gap-2 rounded-xl px-6 py-3 font-semibold transition-all ${
-            isCompleted
-              ? "bg-emerald-500 text-white hover:bg-emerald-600"
-              : "bg-llm-blue text-white hover:bg-blue-600"
-          }`}
+      {/* Content */}
+      <div className="max-w-4xl mx-auto px-4 py-12 sm:px-6 lg:px-8">
+        {/* Lesson Content Sections */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.1 }}
+          className="mb-12 rounded-lg border border-gray-200 bg-white p-8 shadow-sm prose prose-sm max-w-none"
         >
-          <CheckCircle2 className="h-5 w-5" />
-          {isCompleted ? "✓ Lesson Completed" : "Mark Lesson Complete"}
-        </button>
-        <p className="mt-2 text-xs text-slate-600">
-          {isCompleted ? "Great job! You can move on to the next lesson." : "Click when you've finished reading this lesson."}
-        </p>
-      </motion.div>
+          {lesson.sections.map((section, idx) => (
+            <motion.div
+              key={idx}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: 0.1 + idx * 0.05 }}
+              className="mb-8"
+            >
+              <h2 className="text-2xl font-bold text-gray-900 mb-4">{section.heading}</h2>
+              <p className="text-gray-700 leading-relaxed mb-4">{section.content}</p>
 
-      {/* Navigation */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="grid gap-4 sm:grid-cols-2"
-      >
-        {prevLesson ? (
-          <Link href={`/courses/${courseId}/lesson/${prevLesson.id}`}>
-            <button className="group w-full rounded-xl border-2 border-slate-200 p-4 text-left hover:border-llm-blue hover:bg-llm-blue-pale/20">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 group-hover:text-llm-blue">
-                <ChevronLeft className="h-4 w-4" />
-                Previous Lesson
-              </div>
-              <p className="mt-1 text-sm text-slate-500">{prevLesson.title}</p>
-            </button>
-          </Link>
-        ) : (
-          <Link href={`/courses/${courseId}`}>
-            <button className="group w-full rounded-xl border-2 border-slate-200 p-4 text-left hover:border-llm-blue hover:bg-llm-blue-pale/20">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 group-hover:text-llm-blue">
-                <ChevronLeft className="h-4 w-4" />
-                Back to Course
-              </div>
-            </button>
-          </Link>
+              {section.examples && (
+                <div className="bg-blue-50 border-l-4 border-blue-500 p-4 my-6 rounded">
+                  <h4 className="font-semibold text-blue-900 mb-2">Examples:</h4>
+                  <ul className="space-y-2">
+                    {section.examples.map((example, i) => (
+                      <li key={i} className="text-blue-800 text-sm">
+                        • {example}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </motion.div>
+          ))}
+        </motion.div>
+
+        {/* Key Terms */}
+        {lesson.keyTerms.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.2 }}
+            className="mb-12 rounded-lg border border-gray-200 bg-white p-8 shadow-sm"
+          >
+            <h2 className="text-2xl font-bold text-gray-900 mb-6">Key Terms</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {lesson.keyTerms.map((term, idx) => (
+                <motion.div
+                  key={idx}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.3, delay: 0.2 + idx * 0.05 }}
+                  className="p-4 rounded-lg bg-blue-50 border border-blue-200"
+                >
+                  <h4 className="font-semibold text-blue-900 mb-1">{term.term}</h4>
+                  <p className="text-sm text-blue-800">{term.definition}</p>
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
         )}
 
-        {nextLesson ? (
-          <Link href={`/courses/${courseId}/lesson/${nextLesson.id}`}>
-            <button className="group w-full rounded-xl border-2 border-slate-200 p-4 text-right hover:border-llm-blue hover:bg-llm-blue-pale/20">
-              <div className="flex items-center justify-end gap-2 text-sm font-semibold text-slate-600 group-hover:text-llm-blue">
-                Next Lesson
-                <ChevronRight className="h-4 w-4" />
-              </div>
-              <p className="mt-1 text-sm text-slate-500">{nextLesson.title}</p>
-            </button>
-          </Link>
-        ) : (
-          <Link href={`/courses/${courseId}`}>
-            <button className="group w-full rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4 text-right hover:border-emerald-500 hover:bg-emerald-100">
-              <div className="flex items-center justify-end gap-2 text-sm font-semibold text-emerald-700">
-                All Done! View Course
-                <ChevronRight className="h-4 w-4" />
-              </div>
-            </button>
-          </Link>
+        {/* Quiz Section */}
+        {lesson.quiz.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.25 }}
+            className="mb-12"
+          >
+            <h2 className="text-2xl font-bold text-gray-900 mb-6">Quiz</h2>
+            <div className="space-y-6">
+              {lesson.quiz.map((question, idx) => (
+                <QuizCard
+                  key={question.id}
+                  question={question}
+                  onComplete={handleQuizAnswer}
+                />
+              ))}
+            </div>
+          </motion.div>
         )}
-      </motion.div>
+
+        {/* Key Takeaways */}
+        {lesson.keyTakeaways.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.3 }}
+            className="mb-12 rounded-lg border-l-4 border-yellow-500 bg-yellow-50 p-8"
+          >
+            <h3 className="text-xl font-bold text-yellow-900 mb-4">Key Takeaways</h3>
+            <ul className="space-y-2">
+              {lesson.keyTakeaways.map((takeaway, idx) => (
+                <li key={idx} className="text-yellow-800 flex gap-2">
+                  <span className="text-yellow-600 font-bold">•</span>
+                  <span>{takeaway}</span>
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
+
+        {/* Completion Action */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.35 }}
+          className="mb-12 rounded-lg border border-gray-200 bg-white p-8 shadow-sm text-center"
+        >
+          <button
+            onClick={() => {
+              handleComplete();
+              setShowCompletion(true);
+              setTimeout(() => setShowCompletion(false), 3000);
+            }}
+            className={`px-8 py-3 rounded-lg font-semibold transition-colors mb-2 ${
+              isCompleted
+                ? "bg-green-500 text-white hover:bg-green-600"
+                : "bg-blue-500 text-white hover:bg-blue-600"
+            }`}
+          >
+            {isCompleted ? "✓ Lesson Completed" : "Mark Lesson Complete"}
+          </button>
+          <p className="text-sm text-gray-600 mt-2">
+            {isCompleted
+              ? "Great job! You can move to the next lesson."
+              : "Click when you've finished reading this lesson."}
+          </p>
+
+          {showCompletion && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="mt-4 p-3 rounded-lg bg-green-50 text-green-800"
+            >
+              ✓ Lesson marked complete!
+            </motion.div>
+          )}
+        </motion.div>
+
+        {/* Navigation */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.4 }}
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+        >
+          {prevLesson ? (
+            <Link href={`/courses/${courseId}/lesson/${prevLesson.id}`}>
+              <button className="w-full p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left">
+                <div className="text-sm font-semibold text-gray-600 hover:text-blue-600 mb-1">
+                  ← Previous Lesson
+                </div>
+                <p className="text-xs text-gray-500">{prevLesson.title}</p>
+              </button>
+            </Link>
+          ) : (
+            <Link href={`/courses/${courseId}`}>
+              <button className="w-full p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left">
+                <div className="text-sm font-semibold text-gray-600 hover:text-blue-600">
+                  ← Back to Course
+                </div>
+              </button>
+            </Link>
+          )}
+
+          {nextLesson ? (
+            <Link href={`/courses/${courseId}/lesson/${nextLesson.id}`}>
+              <button className="w-full p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-right">
+                <div className="text-sm font-semibold text-gray-600 hover:text-blue-600 mb-1">
+                  Next Lesson →
+                </div>
+                <p className="text-xs text-gray-500">{nextLesson.title}</p>
+              </button>
+            </Link>
+          ) : (
+            <Link href={`/courses/${courseId}`}>
+              <button className="w-full p-4 rounded-lg border-2 border-yellow-200 bg-yellow-50 hover:border-yellow-500 hover:bg-yellow-100 transition-all text-right">
+                <div className="text-sm font-semibold text-yellow-700">
+                  All Done! View Course →
+                </div>
+              </button>
+            </Link>
+          )}
+        </motion.div>
+      </div>
     </div>
   );
 }

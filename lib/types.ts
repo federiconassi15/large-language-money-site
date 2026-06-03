@@ -58,12 +58,31 @@ export interface ActivationCode {
   createdAt: string;
 }
 
+export type AIProvider = "groq" | "openrouter";
+export type AppearanceMode = "system" | "light" | "dark";
+
+export interface CustomInstructions {
+  aboutYou: string;
+  responseStyle: string;
+}
+
+export interface ChatConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  archived: boolean;
+}
+
 export interface SystemSettings {
   marketOpen: boolean;
   featuredCourses: string[];
   groqApiKey: string;
   openRouterApiKey: string;
+  aiProvider: AIProvider;
   aiModel: string;
+  customInstructions: CustomInstructions;
+  appearanceMode: AppearanceMode;
 }
 
 export interface Session {

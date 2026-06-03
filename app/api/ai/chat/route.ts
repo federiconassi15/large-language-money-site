@@ -21,9 +21,16 @@ function mockResponse(message: string): string {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { messages, settings: clientSettings } = body as {
+    const { messages, settings: clientSettings, systemPrompt } = body as {
       messages: { role: string; content: string }[];
-      settings?: { groqApiKey?: string; openRouterApiKey?: string; aiModel?: string };
+      settings?: {
+        groqApiKey?: string;
+        openRouterApiKey?: string;
+        aiModel?: string;
+        aiProvider?: string;
+        customInstructions?: { aboutYou?: string; responseStyle?: string };
+      };
+      systemPrompt?: string;
     };
 
     const groqKey =
@@ -36,13 +43,32 @@ export async function POST(request: Request) {
       "";
     const model =
       clientSettings?.aiModel || "llama-3.3-70b-versatile";
+    const provider =
+      clientSettings?.aiProvider === "openrouter" && openRouterKey
+        ? "openrouter"
+        : groqKey
+        ? "groq"
+        : openRouterKey
+        ? "openrouter"
+        : "mock";
+
+    const customInstructions = clientSettings?.customInstructions;
+    const instructionText = customInstructions
+      ? `\n\nCustom instructions:\n- About you: ${customInstructions.aboutYou || "N/A"}\n- Response style: ${customInstructions.responseStyle || "N/A"}`
+      : "";
+
+    const systemContent = `${SYSTEM_PROMPT}${instructionText}${systemPrompt ? `\n\n${systemPrompt}` : ""}`.trim();
+    const payloadMessages = [
+      { role: "system", content: systemContent },
+      ...messages.slice(-12),
+    ];
 
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     if (!lastUser) {
       return NextResponse.json({ error: "No message" }, { status: 400 });
     }
 
-    if (groqKey) {
+    if (provider === "groq" && groqKey) {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -51,11 +77,8 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({
           model,
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            ...messages.slice(-10),
-          ],
-          max_tokens: 800,
+          messages: payloadMessages,
+          max_tokens: 1200,
           temperature: 0.7,
         }),
       });
@@ -66,7 +89,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (openRouterKey) {
+    if (provider === "openrouter" && openRouterKey) {
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -75,12 +98,9 @@ export async function POST(request: Request) {
           "HTTP-Referer": "https://llm.finance",
         },
         body: JSON.stringify({
-          model: "meta-llama/llama-3.3-70b-instruct:free",
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            ...messages.slice(-10),
-          ],
-          max_tokens: 800,
+          model,
+          messages: payloadMessages,
+          max_tokens: 1200,
         }),
       });
       if (res.ok) {

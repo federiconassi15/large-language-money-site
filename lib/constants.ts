@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   session: "llm_session",
   codes: "llm_activation_codes",
   settings: "llm_system_settings",
+  conversations: "llm_chat_conversations",
   chat: "llm_chat_history",
 } as const;
 
@@ -21,7 +22,13 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   featuredCourses: ["investing-fundamentals", "money-basics"],
   groqApiKey: "",
   openRouterApiKey: "",
+  aiProvider: "groq",
   aiModel: "llama-3.3-70b-versatile",
+  customInstructions: {
+    aboutYou: "",
+    responseStyle: "Keep responses friendly, clear, and helpful. Use professional report formatting when requested.",
+  },
+  appearanceMode: "system",
 };
 
 export const COFFEE_TIERS = [
@@ -29,6 +36,19 @@ export const COFFEE_TIERS = [
   { amount: 10, label: "Latte", prefix: "LLM-LAT" },
   { amount: 20, label: "Barista", prefix: "LLM-BAR" },
 ] as const;
+
+export const AI_MODEL_OPTIONS = {
+  groq: [
+    "llama-3.3-70b-versatile",
+    "deepseek-r1-distill-llama-70b",
+    "qwen-qwq-32b",
+  ] as const,
+  openrouter: [
+    "deepseek/deepseek-r1:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "qwen/qwen3-235b-a22b:free",
+  ] as const,
+};
 
 export const COURSES: Course[] = [
   {
