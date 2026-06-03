@@ -8,6 +8,25 @@ import { ActivityFeed } from "@/components/balance/ActivityFeed";
 import { PortfolioSummary } from "@/components/balance/PortfolioSummary";
 import { motion, AnimatePresence } from "framer-motion";
 
+type Holding = {
+  symbol: string;
+  shares: number;
+  avgCost: number;
+  currentPrice: number;
+};
+
+type Order = {
+  id: string;
+  type: string;
+  side: string;
+  symbol: string;
+  shares: number;
+  price: number;
+  total: number;
+  profit?: number;
+  timestamp: string;
+};
+
 export default function BalancePage() {
   const { user, updateCurrentUser } = useAuth();
   const [open, setOpen] = useState(false);
@@ -15,17 +34,26 @@ export default function BalancePage() {
   const [adding, setAdding] = useState(false);
   const presets = [1000, 5000, 10000, 25000];
 
-  if (!user) return null;
-
-  // Calculate portfolio analytics
+  // Calculate portfolio analytics — must be ABOVE early return
   const analytics = useMemo(() => {
+    if (!user) {
+      return {
+        portfolioValue: 0,
+        totalGainLoss: 0,
+        gainLossPercent: 0,
+        netWorth: 0,
+        holdings: [] as Holding[],
+        totalTrades: 0,
+        winRate: 0,
+      };
+    }
+
     let portfolioValue = 0;
     let totalCost = 0;
-    let holdings: any[] = [];
+    const holdings: Holding[] = [];
 
-    // Build holdings from portfolio
     if (user.portfolio && Array.isArray(user.portfolio)) {
-      user.portfolio.forEach((holding: any) => {
+      user.portfolio.forEach((holding: Holding) => {
         const cost = holding.shares * holding.avgCost;
         const value = holding.shares * holding.currentPrice;
         portfolioValue += value;
@@ -38,30 +66,22 @@ export default function BalancePage() {
     const gainLossPercent = totalCost > 0 ? (totalGainLoss / totalCost) * 100 : 0;
     const netWorth = user.cash + portfolioValue;
 
-    // Calculate win rate from orders
     let winCount = 0;
     let totalTrades = 0;
     if (user.orders && Array.isArray(user.orders)) {
-      user.orders.forEach((order: any) => {
+      user.orders.forEach((order: Order) => {
         if (order.type === "SELL") {
           totalTrades++;
-          // Simple win if profit is positive
-          if (order.profit > 0) winCount++;
+          if ((order.profit ?? 0) > 0) winCount++;
         }
       });
     }
     const winRate = totalTrades > 0 ? (winCount / totalTrades) * 100 : 0;
 
-    return {
-      portfolioValue,
-      totalGainLoss,
-      gainLossPercent,
-      netWorth,
-      holdings,
-      totalTrades,
-      winRate,
-    };
+    return { portfolioValue, totalGainLoss, gainLossPercent, netWorth, holdings, totalTrades, winRate };
   }, [user]);
+
+  if (!user) return null;
 
   const handleAdd = (amount: number) => {
     setAdding(true);
@@ -108,21 +128,9 @@ export default function BalancePage() {
           transition={{ duration: 0.4, delay: 0.1 }}
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12"
         >
-          <StatCard
-            label="Available Cash"
-            value={`$${user.cash.toFixed(2)}`}
-            icon="💵"
-          />
-          <StatCard
-            label="Portfolio Value"
-            value={`$${analytics.portfolioValue.toFixed(2)}`}
-            icon="📈"
-          />
-          <StatCard
-            label="Net Worth"
-            value={`$${analytics.netWorth.toFixed(2)}`}
-            icon="🏦"
-          />
+          <StatCard label="Available Cash" value={`$${user.cash.toFixed(2)}`} icon="💵" />
+          <StatCard label="Portfolio Value" value={`$${analytics.portfolioValue.toFixed(2)}`} icon="📈" />
+          <StatCard label="Net Worth" value={`$${analytics.netWorth.toFixed(2)}`} icon="🏦" />
           <StatCard
             label="Total Gain/Loss"
             value={`$${analytics.totalGainLoss.toFixed(2)}`}

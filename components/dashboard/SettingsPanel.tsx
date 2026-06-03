@@ -3,7 +3,7 @@
 import { useAuth } from "@/components/providers/AuthProvider";
 import { AI_MODEL_OPTIONS, COFFEE_TIERS, STORAGE_KEYS } from "@/lib/constants";
 import {
-  createActivationCode,
+  generateActivationCode,
   getActivationCodes,
   getChatHistory,
   getSettings,
@@ -85,7 +85,7 @@ export function SettingsPanel() {
   };
 
   const buyCoffee = (tier: (typeof COFFEE_TIERS)[number]) => {
-    const activation = createActivationCode(tier.label, tier.amount, tier.prefix);
+    const activation = generateActivationCode(tier.label, tier.amount, tier.prefix);
     setGenerated(activation.code);
     setMsg(`Thank you! Your activation code: ${activation.code}`);
   };

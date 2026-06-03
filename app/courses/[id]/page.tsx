@@ -8,12 +8,13 @@ import { ACADEMY_COURSES } from "@/lib/courses-content";
 import { getCourseProgress, isCourseCertificateEarned } from "@/lib/courses-data";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 export default function CourseDetailPage() {
   const { user } = useAuth();
   const params = useParams();
+  const router = useRouter();
   const courseId = params.id as string;
 
   const course = useMemo(() => {
@@ -49,6 +50,8 @@ export default function CourseDetailPage() {
 
   const progress = (completedLessons.length / course.lessons.length) * 100;
   const isCertificateEarned = isCourseCertificateEarned(user.id, courseId, course);
+  const nextLessonId =
+    course.lessons[completedLessons.length]?.id ?? course.lessons[0]?.id;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white">
@@ -105,7 +108,7 @@ export default function CourseDetailPage() {
               className="mt-4 p-4 rounded-lg bg-yellow-50 border border-yellow-200"
             >
               <p className="text-yellow-800 font-medium">
-                🎉 Congratulations! You've earned the certificate for this course!
+                🎉 Congratulations! You&apos;ve earned the certificate for this course!
               </p>
             </motion.div>
           )}
@@ -143,19 +146,21 @@ export default function CourseDetailPage() {
           className="mt-12"
         >
           {!isCertificateEarned && completedLessons.length < course.lessons.length && (
-            <Link href={`/courses/${courseId}/lesson/${course.lessons[completedLessons.length]?.id || course.lessons[0]?.id}`}>
-              <button className="w-full py-3 px-4 rounded-lg bg-blue-500 text-white font-semibold hover:bg-blue-600 transition-colors">
-                Continue Learning
-              </button>
-            </Link>
+            <button
+              onClick={() => router.push(`/courses/${courseId}/lesson/${nextLessonId}`)}
+              className="w-full py-3 px-4 rounded-lg bg-blue-500 text-white font-semibold hover:bg-blue-600 transition-colors"
+            >
+              Continue Learning
+            </button>
           )}
 
           {isCertificateEarned && (
-            <Link href="/courses">
-              <button className="w-full py-3 px-4 rounded-lg bg-yellow-500 text-white font-semibold hover:bg-yellow-600 transition-colors">
-                ← Return to Courses
-              </button>
-            </Link>
+            <button
+              onClick={() => router.push("/courses")}
+              className="w-full py-3 px-4 rounded-lg bg-yellow-500 text-white font-semibold hover:bg-yellow-600 transition-colors"
+            >
+              ← Return to Courses
+            </button>
           )}
         </motion.div>
       </div>

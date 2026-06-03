@@ -29,10 +29,15 @@ export function AdvisorChat() {
   }, []);
 
   useEffect(() => {
-    if (user) setMessages(getChatHistory(user.id));
+    if (user) setMessages(getChatHistory(user.id, "advisor"));
   }, [user]);
 
-  const [analyzePending, setAnalyzePending] = useState<any | null>(null);
+  const [analyzePending, setAnalyzePending] = useState<{
+    symbol: string;
+    side: string;
+    shares: number;
+    price: number;
+  } | null>(null);
   useEffect(() => {
     if (!user) return;
     try {
@@ -107,7 +112,7 @@ export function AdvisorChat() {
       };
       const full = [...next, assistant];
       setMessages(full);
-      saveChatHistory(user.id, full);
+      saveChatHistory(user.id, "advisor", full);
     } catch {
       setMessages([
         ...next,

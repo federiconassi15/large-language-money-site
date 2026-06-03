@@ -207,8 +207,6 @@ export function TradePanel() {
                     try {
                       const last = user.orders[0];
                       if (last) localStorage.setItem(`llm_analyze_trade_${user.id}`, JSON.stringify(last));
-                      // navigate to AI Advisor
-                      const router = useRouter();
                       router.push("/dashboard/advisor");
                     } catch {}
                   }}
