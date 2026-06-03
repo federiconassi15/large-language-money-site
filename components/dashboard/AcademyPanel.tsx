@@ -88,7 +88,7 @@ export function AcademyPanel() {
         <ul className="mt-3 space-y-2 text-sm text-gray-700">
           <li>✓ Choose a course that matches your age and interests</li>
           <li>✓ Read each lesson carefully and complete quizzes</li>
-          <li>✓ Click "Mark Lesson Complete" when finished</li>
+          <li>✓ Click &quot;Mark Lesson Complete&quot; when finished</li>
           <li>✓ Earn a certificate when you complete all lessons</li>
           <li>✓ Your progress is saved automatically</li>
         </ul>

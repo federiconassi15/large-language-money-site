@@ -1,5 +1,6 @@
 "use client";
 
+import { Order } from "@/lib/types";
 import { useState, useMemo } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { StatCard } from "@/components/balance/StatCard";
@@ -13,18 +14,6 @@ type Holding = {
   shares: number;
   avgCost: number;
   currentPrice: number;
-};
-
-type Order = {
-  id: string;
-  type: string;
-  side: string;
-  symbol: string;
-  shares: number;
-  price: number;
-  total: number;
-  profit?: number;
-  timestamp: string;
 };
 
 export default function BalancePage() {
@@ -69,8 +58,8 @@ export default function BalancePage() {
     let winCount = 0;
     let totalTrades = 0;
     if (user.orders && Array.isArray(user.orders)) {
-      user.orders.forEach((order: Order) => {
-        if (order.type === "SELL") {
+      user.orders.forEach((order) => {
+        if (order.side === "SELL") {
           totalTrades++;
           if ((order.profit ?? 0) > 0) winCount++;
         }

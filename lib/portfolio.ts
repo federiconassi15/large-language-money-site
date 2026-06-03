@@ -24,36 +24,66 @@ export function totalEquity(
 export function executeTrade(
   user: User,
   symbol: string,
-  side: "buy" | "sell",
+  side: "BUY" | "SELL",
   shares: number,
   price: number
 ): { user: User; error?: string } {
   const total = shares * price;
-  const updated = { ...user, portfolio: [...user.portfolio], orders: [...user.orders] };
 
-  if (side === "buy") {
-    if (total > updated.cash + 0.001) {
+  // 🔒 HARD GUARD (future-proof)
+  if (
+    !Number.isFinite(shares) ||
+    !Number.isFinite(price) ||
+    shares <= 0 ||
+    price <= 0
+  ) {
+    return { user, error: "Invalid trade input" };
+  }
+
+  const updated: User = {
+    ...user,
+    portfolio: user.portfolio.map((h) => ({ ...h })),
+    orders: user.orders.map((o) => ({ ...o })),
+  };
+
+  if (side === "BUY") {
+    if (total > updated.cash) {
       return { user, error: "Insufficient cash" };
     }
+
     updated.cash -= total;
+
     const existing = getHolding(updated, symbol);
+
     if (existing) {
       const newShares = existing.shares + shares;
+
       existing.avgCost =
         (existing.avgCost * existing.shares + price * shares) / newShares;
+
       existing.shares = newShares;
     } else {
-      updated.portfolio.push({ symbol, shares, avgCost: price });
+      updated.portfolio.push({
+        symbol,
+        shares,
+        avgCost: price,
+        currentPrice: price,
+      });
     }
   } else {
     const holding = getHolding(updated, symbol);
+
     if (!holding || holding.shares < shares) {
       return { user, error: "Insufficient shares" };
     }
+
     updated.cash += total;
     holding.shares -= shares;
-    if (holding.shares < 0.0001) {
-      updated.portfolio = updated.portfolio.filter((h) => h.symbol !== symbol);
+
+    if (holding.shares <= 0.0001) {
+      updated.portfolio = updated.portfolio.filter(
+        (h) => h.symbol !== symbol
+      );
     }
   }
 
@@ -66,7 +96,9 @@ export function executeTrade(
     total,
     timestamp: new Date().toISOString(),
   };
+
   updated.orders = [order, ...updated.orders].slice(0, 100);
+
   return { user: updated };
 }
 
@@ -74,5 +106,10 @@ export function holdingPnL(holding: Holding, quote?: StockQuote) {
   const price = quote?.price ?? holding.avgCost;
   const value = holding.shares * price;
   const cost = holding.shares * holding.avgCost;
-  return { value, pnl: value - cost, pnlPercent: cost ? ((value - cost) / cost) * 100 : 0 };
+
+  return {
+    value,
+    pnl: value - cost,
+    pnlPercent: cost ? ((value - cost) / cost) * 100 : 0,
+  };
 }

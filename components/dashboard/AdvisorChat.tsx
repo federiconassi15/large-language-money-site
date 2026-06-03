@@ -18,6 +18,7 @@ export function AdvisorChat() {
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const settings = getSettings();
+
   const [llmKey, setLlmKey] = useState<string | null>(null);
   const [llmProvider, setLlmProvider] = useState<string | null>(null);
 
@@ -38,6 +39,7 @@ export function AdvisorChat() {
     shares: number;
     price: number;
   } | null>(null);
+
   useEffect(() => {
     if (!user) return;
     try {
@@ -54,20 +56,25 @@ export function AdvisorChat() {
 
   const send = async (systemNote?: string) => {
     if (!user || loading) return;
-    if (!systemNote && !input.trim()) return;
+    if (!input.trim() && !systemNote) return;
+
     if (!llmKey) {
-      alert("No AI API key configured. Set your key in Settings → AI Provider Settings.");
+      alert(
+        "No AI API key configured. Set your key in Settings → AI Provider Settings."
+      );
       return;
     }
 
     const freeLimit = user.premium ? 999 : 5;
     const userMsgs = messages.filter((m) => m.role === "user").length;
+
     if (userMsgs >= freeLimit) {
       alert("Free tier limit reached. Upgrade to Premium for unlimited AI chats.");
       return;
     }
 
     const hasUserInput = input.trim().length > 0;
+
     const userMsg: ChatMessage | undefined = hasUserInput
       ? {
           id: `m-${Date.now()}`,
@@ -78,22 +85,40 @@ export function AdvisorChat() {
       : undefined;
 
     const next = userMsg ? [...messages, userMsg] : [...messages];
+
     if (userMsg) setMessages(next);
     if (hasUserInput) setInput("");
 
     setLoading(true);
+
     try {
       const clientSettings: {
         aiModel: string;
         groqApiKey?: string | null;
         openRouterApiKey?: string | null;
       } = { aiModel: settings.aiModel };
-      if (llmProvider === "openrouter") clientSettings.openRouterApiKey = llmKey;
-      else clientSettings.groqApiKey = llmKey;
+
+      if (llmProvider === "openrouter") {
+        clientSettings.openRouterApiKey = llmKey;
+      } else {
+        clientSettings.groqApiKey = llmKey;
+      }
 
       const messagesToSend: { role: string; content: string }[] = [];
-      if (systemNote) messagesToSend.push({ role: "system", content: systemNote });
-      messagesToSend.push(...next.map((m) => ({ role: m.role, content: m.content })));
+
+      if (systemNote) {
+        messagesToSend.push({
+          role: "system",
+          content: systemNote,
+        });
+      }
+
+      messagesToSend.push(
+        ...next.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        }))
+      );
 
       const res = await fetch("/api/ai/chat", {
         method: "POST",
@@ -103,13 +128,17 @@ export function AdvisorChat() {
           settings: clientSettings,
         }),
       });
+
       const data = await res.json();
+
       const assistant: ChatMessage = {
         id: `m-${Date.now()}-a`,
         role: "assistant",
-        content: data.content || data.error || "Sorry, I could not respond.",
+        content:
+          data.content || data.error || "Sorry, I could not respond.",
         timestamp: new Date().toISOString(),
       };
+
       const full = [...next, assistant];
       setMessages(full);
       saveChatHistory(user.id, "advisor", full);
@@ -136,30 +165,60 @@ export function AdvisorChat() {
         <h1 className="font-display text-3xl font-bold text-llm-ink">
           AI Money Advisor
         </h1>
+
         <p className="text-slate-600">
           Groq / OpenRouter powered ·{" "}
           {user.premium ? "Unlimited" : "5 free messages"}
         </p>
+
         {!llmKey && (
           <p className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-            No AI API key configured. Go to Dashboard → Settings → AI Provider Settings to add your key for live responses.
+            No AI API key configured. Go to Dashboard → Settings → AI Provider
+            Settings to add your key for live responses.
           </p>
         )}
+
         {analyzePending && llmKey && (
           <div className="mt-3 rounded-md border border-llm-blue-pale bg-llm-blue-pale p-3">
-            <p className="text-sm text-llm-blue font-medium">Analyze recent trade</p>
-            <p className="text-sm text-slate-700">{analyzePending.symbol} · {analyzePending.side.toUpperCase()} {analyzePending.shares} @ ${analyzePending.price.toFixed(2)}</p>
+            <p className="text-sm text-llm-blue font-medium">
+              Analyze recent trade
+            </p>
+
+            <p className="text-sm text-slate-700">
+              {analyzePending.symbol} ·{" "}
+              {analyzePending.side.toUpperCase()} {analyzePending.shares} @ $
+              {analyzePending.price.toFixed(2)}
+            </p>
+
             <div className="mt-2">
               <button
                 onClick={() => {
                   try {
-                    // build system note with account balance and recent trades
-                    const recent = (user.orders || []).slice(0, 10).map((o) => `${o.side.toUpperCase()} ${o.shares} ${o.symbol} @ $${o.price.toFixed(2)} on ${new Date(o.timestamp).toLocaleString()}`).join("\n");
-                    const sys = `Account balance: $${user.cash.toFixed(2)}\nRecent trades:\n${recent}\n\nPlease analyze the following trade and explain if it was a good or bad trade and why:\n${analyzePending.side.toUpperCase()} ${analyzePending.shares} ${analyzePending.symbol} @ $${analyzePending.price.toFixed(2)}`;
-                    // send system note with user's input appended
+                    const recent = (user.orders || [])
+                      .slice(0, 10)
+                      .map(
+                        (o) =>
+                          `${o.side.toUpperCase()} ${o.shares} ${
+                            o.symbol
+                          } @ $${o.price.toFixed(2)} on ${new Date(
+                            o.timestamp
+                          ).toLocaleString()}`
+                      )
+                      .join("\n");
+
+                    const sys = `Account balance: $${user.cash.toFixed(
+                      2
+                    )}\nRecent trades:\n${recent}\n\nPlease analyze the following trade and explain if it was a good or bad trade and why:\n${analyzePending.side.toUpperCase()} ${
+                      analyzePending.shares
+                    } ${analyzePending.symbol} @ $${analyzePending.price.toFixed(
+                      2
+                    )}`;
+
                     send(sys);
-                    // clear pending key
-                    localStorage.removeItem(`llm_analyze_trade_${user.id}`);
+
+                    localStorage.removeItem(
+                      `llm_analyze_trade_${user.id}`
+                    );
                     setAnalyzePending(null);
                   } catch {}
                 }}
@@ -180,18 +239,22 @@ export function AdvisorChat() {
               <p>Ask about budgeting, investing, goals, or paper trading!</p>
             </div>
           )}
+
           {messages.map((m) => (
             <motion.div
               key={m.id}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`flex gap-3 ${m.role === "user" ? "justify-end" : ""}`}
+              className={`flex gap-3 ${
+                m.role === "user" ? "justify-end" : ""
+              }`}
             >
               {m.role === "assistant" && (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-llm-blue-pale">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-llm-blue-pale">
                   <Bot className="h-4 w-4 text-llm-blue" />
                 </div>
               )}
+
               <div
                 className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   m.role === "user"
@@ -201,16 +264,19 @@ export function AdvisorChat() {
               >
                 {m.content}
               </div>
+
               {m.role === "user" && (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-200">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-200">
                   <User className="h-4 w-4 text-slate-600" />
                 </div>
               )}
             </motion.div>
           ))}
+
           {loading && (
             <Loader2 className="h-5 w-5 animate-spin text-llm-blue" />
           )}
+
           <div ref={bottomRef} />
         </div>
 
@@ -219,13 +285,16 @@ export function AdvisorChat() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
+              onKeyDown={(e) =>
+                e.key === "Enter" && !e.shiftKey && send()
+              }
               placeholder="Ask your financial question..."
               className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-llm-blue"
             />
+
             <button
               type="button"
-              onClick={send}
+              onClick={() => send()}
               disabled={loading}
               className="rounded-xl bg-llm-blue px-4 text-white hover:bg-blue-600 disabled:opacity-50"
             >

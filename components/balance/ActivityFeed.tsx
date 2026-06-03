@@ -22,7 +22,7 @@ export function ActivityFeed({ orders, limit = 10 }: ActivityFeedProps) {
 
       <div className="space-y-3">
         {recentOrders.map((order, idx) => {
-          const isBuy = order.type === "BUY";
+          const isBuy = order.side === "BUY";
           const icon = isBuy ? "📈" : "📉";
           const bgColor = isBuy ? "bg-green-50" : "bg-red-50";
           const textColor = isBuy ? "text-green-700" : "text-red-700";
@@ -39,7 +39,7 @@ export function ActivityFeed({ orders, limit = 10 }: ActivityFeedProps) {
                 <span className="text-2xl">{icon}</span>
                 <div>
                   <p className={`font-semibold ${textColor}`}>
-                    {order.type} {order.shares} shares of {order.ticker}
+                    {order.side} {order.shares} shares of {order.symbol}
                   </p>
                   <p className="text-xs text-gray-500">
                     @ ${order.price.toFixed(2)} per share

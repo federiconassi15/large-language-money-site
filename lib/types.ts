@@ -5,15 +5,18 @@ export interface Holding {
   symbol: string;
   shares: number;
   avgCost: number;
+  currentPrice: number;
+  unrealizedPnL?: number;
 }
 
 export interface Order {
   id: string;
   symbol: string;
-  side: "buy" | "sell";
+  side: "BUY" | "SELL";
   shares: number;
   price: number;
   total: number;
+  profit?: number;
   timestamp: string;
 }
 
